@@ -1,28 +1,37 @@
 {-# LANGUAGE OverloadedStrings #-}
 import CodeWorld
 
-wall, ground, storage, box, outside, player :: Picture
+wall, ground, storage, box, outside :: Picture
+playerRightFaced, playerLeftFaced, playerUpFaced, playerDownFaced :: Picture
+playerWithFace :: Double -> Double -> Picture
 data Tile = Wall | Ground | Storage | Box | Player | Outside deriving (Enum, Eq)
-drawTile :: Tile -> Picture
+drawTile :: Tile -> Picture -> Picture
 data Coord = C Integer Integer
-drawTileAt :: Coord -> Coord -> Picture
+data Direction = R | U | L | D deriving (Enum, Eq)
+data PlayerState = S Coord Direction
+drawTileAt :: Coord -> Coord -> Picture -> Picture
 maze :: Coord -> Coord -> Tile
-pictureOfMaze :: Coord -> Picture
+pictureOfMaze :: Coord -> Picture -> Picture
 draw21times :: (Integer -> Picture) -> Picture
 
 wall = colored gray (solidRectangle 1 1)
 ground = colored yellow (solidRectangle 1 1)
 storage = colored black (solidCircle 0.4) & colored yellow (solidRectangle 1 1)
 box = colored brown (solidRectangle 1 1)
-player = colored blue (thickCircle 0.1 0.4) & colored yellow (solidRectangle 1 1)
 outside = colored green (solidRectangle 1 1)
 
-drawTile Wall = wall
-drawTile Ground = ground
-drawTile Storage = storage
-drawTile Box = box
-drawTile Player = player
-drawTile Outside = outside
+playerWithFace upperLip lowerLip = colored blue (sector upperLip lowerLip 0.4) & colored yellow (solidRectangle 1 1)
+playerRightFaced = playerWithFace (pi / 4) (pi * 7 / 4)
+playerUpFaced    = playerWithFace (pi / 4) (-pi * 5 / 4)
+playerLeftFaced  = playerWithFace (pi * 3 / 4) (-pi * 3 / 4)
+playerDownFaced  = playerWithFace (pi * 5 / 4) (-pi / 4)
+
+drawTile Wall _ = wall
+drawTile Ground _ = ground
+drawTile Storage _ = storage
+drawTile Box _ = box
+drawTile Player player = player
+drawTile Outside _ = outside
 
 maze (C x y) (C px py)
   | x == px && y == py       = Player
@@ -33,19 +42,20 @@ maze (C x y) (C px py)
   | x >= -2 && y == 0        = Box
   | otherwise                = Ground
 
-drawTileAt (C x y) playerCoord = translated (fromIntegral x) (fromIntegral y) (drawTile (maze (C x y) playerCoord))
+drawTileAt (C x y) playerCoord player = translated (fromIntegral x) (fromIntegral y) (drawTile (maze (C x y) playerCoord) player)
 
 draw21times something = go (-10)
   where
     go 11 = blank
     go n = something n & go (n + 1)
 
-pictureOfMaze playerCoord = draw21times (\x -> draw21times (\y -> drawTileAt (C x y) playerCoord))
-
-data Direction = R | U | L | D
+pictureOfMaze playerCoord player = draw21times (\x -> draw21times (\y -> drawTileAt (C x y) playerCoord player))
 
 initialCoord :: Coord
 initialCoord = C (-1) 2
+
+initialPlayerState :: PlayerState
+initialPlayerState = S initialCoord R
 
 atCoord :: Coord -> Picture -> Picture
 atCoord (C x y) pic = translated (fromIntegral x) (fromIntegral y) pic
@@ -58,22 +68,28 @@ adjacentCoords D (C x y) = C x (y - 1)
 
 restrictedMovement :: Coord -> Coord -> Coord
 restrictedMovement currentCoord newCoord
-  | maze newCoord currentCoord == Player  = currentCoord
   | maze newCoord currentCoord == Outside = currentCoord
   | maze newCoord currentCoord == Wall    = currentCoord
   | maze newCoord currentCoord == Storage = newCoord
   | maze newCoord currentCoord == Box     = currentCoord
   | maze newCoord currentCoord == Ground  = newCoord
 
-handleEvent :: Event -> Coord -> Coord
-handleEvent (KeyPress key) c
-  | key == "Right" = restrictedMovement c (adjacentCoords R c)
-  | key == "Up"    = restrictedMovement c (adjacentCoords U c)
-  | key == "Left"  = restrictedMovement c (adjacentCoords L c)
-  | key == "Down"  = restrictedMovement c (adjacentCoords D c)
-  | otherwise      = c
-handleEvent _ c = c
+handleEvent :: Event -> PlayerState -> PlayerState
+handleEvent (KeyPress key) (S c dir)
+  | key == "Right" = (S (restrictedMovement c (adjacentCoords R c)) R)
+  | key == "Up"    = (S (restrictedMovement c (adjacentCoords U c)) U)
+  | key == "Left"  = (S (restrictedMovement c (adjacentCoords L c)) L)
+  | key == "Down"  = (S (restrictedMovement c (adjacentCoords D c)) D)
+  | otherwise      = (S c dir)
+handleEvent _ s = s
+
+drawPicture :: PlayerState -> Picture
+drawPicture (S playerCoord playerDirection)
+  | playerDirection == R = pictureOfMaze playerCoord playerRightFaced
+  | playerDirection == U = pictureOfMaze playerCoord playerUpFaced
+  | playerDirection == L = pictureOfMaze playerCoord playerLeftFaced
+  | playerDirection == D = pictureOfMaze playerCoord playerDownFaced
 
 main :: IO ()
-main = activityOf initialCoord handleEvent pictureOfMaze
---main = drawingOf (pictureOfMaze (C (-1) 2))
+main = activityOf initialPlayerState handleEvent drawPicture
+--main = drawingOf playerUpFaced
