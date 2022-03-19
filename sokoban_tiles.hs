@@ -5,13 +5,13 @@ wall, ground, storage, box, outside :: Picture
 playerRightFaced, playerLeftFaced, playerUpFaced, playerDownFaced :: Picture
 playerWithFace :: Double -> Double -> Picture
 data Tile = Wall | Ground | Storage | Box | Player | Outside deriving (Enum, Eq)
-drawTile :: Tile -> Picture -> Picture
-data Coord = C Integer Integer
 data Direction = R | U | L | D deriving (Enum, Eq)
+drawTile :: Tile -> Direction -> Picture
+data Coord = C Integer Integer
 data PlayerState = S Coord Direction
-drawTileAt :: Coord -> Coord -> Picture -> Picture
+drawTileAt :: Coord -> PlayerState -> Picture
 maze :: Coord -> Coord -> Tile
-pictureOfMaze :: Coord -> Picture -> Picture
+pictureOfMaze :: PlayerState -> Picture
 draw21times :: (Integer -> Picture) -> Picture
 
 wall = colored gray (solidRectangle 1 1)
@@ -30,7 +30,10 @@ drawTile Wall _ = wall
 drawTile Ground _ = ground
 drawTile Storage _ = storage
 drawTile Box _ = box
-drawTile Player player = player
+drawTile Player R = playerRightFaced
+drawTile Player U = playerUpFaced
+drawTile Player L = playerLeftFaced
+drawTile Player D = playerDownFaced
 drawTile Outside _ = outside
 
 maze (C x y) (C px py)
@@ -42,14 +45,14 @@ maze (C x y) (C px py)
   | x >= -2 && y == 0        = Box
   | otherwise                = Ground
 
-drawTileAt (C x y) playerCoord player = translated (fromIntegral x) (fromIntegral y) (drawTile (maze (C x y) playerCoord) player)
+drawTileAt (C x y) (S playerCoord playerDir) = translated (fromIntegral x) (fromIntegral y) (drawTile (maze (C x y) playerCoord) playerDir)
 
 draw21times something = go (-10)
   where
     go 11 = blank
     go n = something n & go (n + 1)
 
-pictureOfMaze playerCoord player = draw21times (\x -> draw21times (\y -> drawTileAt (C x y) playerCoord player))
+pictureOfMaze playerState = draw21times (\x -> draw21times (\y -> drawTileAt (C x y) playerState))
 
 initialCoord :: Coord
 initialCoord = C (-1) 2
@@ -83,13 +86,6 @@ handleEvent (KeyPress key) (S c dir)
   | otherwise      = (S c dir)
 handleEvent _ s = s
 
-drawPicture :: PlayerState -> Picture
-drawPicture (S playerCoord playerDirection)
-  | playerDirection == R = pictureOfMaze playerCoord playerRightFaced
-  | playerDirection == U = pictureOfMaze playerCoord playerUpFaced
-  | playerDirection == L = pictureOfMaze playerCoord playerLeftFaced
-  | playerDirection == D = pictureOfMaze playerCoord playerDownFaced
-
 main :: IO ()
-main = activityOf initialPlayerState handleEvent drawPicture
+main = activityOf initialPlayerState handleEvent pictureOfMaze
 --main = drawingOf playerUpFaced
