@@ -79,11 +79,12 @@ restrictedMovement currentCoord newCoord
 
 handleEvent :: Event -> PlayerState -> PlayerState
 handleEvent (KeyPress key) (S c dir)
-  | key == "Right" = (S (restrictedMovement c (adjacentCoords R c)) R)
-  | key == "Up"    = (S (restrictedMovement c (adjacentCoords U c)) U)
-  | key == "Left"  = (S (restrictedMovement c (adjacentCoords L c)) L)
-  | key == "Down"  = (S (restrictedMovement c (adjacentCoords D c)) D)
-  | otherwise      = (S c dir)
+  | key == "Right" = S (restrictedMovement c (adjacentCoords R c)) R
+  | key == "Up"    = S (restrictedMovement c (adjacentCoords U c)) U
+  | key == "Left"  = S (restrictedMovement c (adjacentCoords L c)) L
+  | key == "Down"  = S (restrictedMovement c (adjacentCoords D c)) D
+  | key == "Esc"   = initialPlayerState
+  | otherwise      = S c dir
 handleEvent _ s = s
 
 main :: IO ()
