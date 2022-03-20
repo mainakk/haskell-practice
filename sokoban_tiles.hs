@@ -87,6 +87,29 @@ handleEvent (KeyPress key) (S c dir)
   | otherwise      = S c dir
 handleEvent _ s = s
 
+handleTime :: Double -> PlayerState -> PlayerState
+handleTime _ s = s
+
+startScreen :: Picture
+startScreen = scaled 3 3 (lettering "Sokoban!")
+
+data SSState world = StartScreen | Running world
+
+startScreenActivityOf ::
+  world -> (Event -> world -> world) -> (world -> Picture) ->
+  IO ()
+
+startScreenActivityOf state0 handle draw
+  = activityOf state0' handle' draw'
+  where
+    state0' = StartScreen
+    handle' (KeyPress key) StartScreen
+      | key == " " = Running state0
+    handle' _ StartScreen = StartScreen
+    handle' e (Running s) = Running (handle e s)
+    draw' StartScreen = startScreen
+    draw' (Running s) = draw s
+
 main :: IO ()
-main = activityOf initialPlayerState handleEvent pictureOfMaze
+main = startScreenActivityOf initialPlayerState handleEvent pictureOfMaze
 --main = drawingOf playerUpFaced
