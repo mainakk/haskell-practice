@@ -8,11 +8,12 @@ data Tile = Wall | Ground | Storage | Box | Player | Outside deriving (Enum, Eq)
 data Direction = R | U | L | D deriving (Enum, Eq)
 drawTile :: Tile -> Direction -> Picture
 data Coord = C Integer Integer
-data PlayerState = S Coord Direction
-drawTileAt :: Coord -> PlayerState -> Picture
+data State = S Coord Direction (List Coord)
+drawTileAt :: Coord -> State -> Picture
 maze :: Coord -> Coord -> Tile
-pictureOfMaze :: PlayerState -> Picture
+pictureOfMaze :: State -> Picture
 draw21times :: (Integer -> Picture) -> Picture
+data List a = Empty | Entry a (List a) deriving (Show)
 
 wall = colored gray (solidRectangle 1 1)
 ground = colored yellow (solidRectangle 1 1)
@@ -45,7 +46,7 @@ maze (C x y) (C px py)
   | x >= -2 && y == 0        = Box
   | otherwise                = Ground
 
-drawTileAt (C x y) (S playerCoord playerDir) = translated (fromIntegral x) (fromIntegral y) (drawTile (maze (C x y) playerCoord) playerDir)
+drawTileAt (C x y) (S playerCoord playerDir _) = translated (fromIntegral x) (fromIntegral y) (drawTile (maze (C x y) playerCoord) playerDir)
 
 draw21times something = go (-10)
   where
@@ -54,11 +55,29 @@ draw21times something = go (-10)
 
 pictureOfMaze playerState = draw21times (\x -> draw21times (\y -> drawTileAt (C x y) playerState))
 
-initialCoord :: Coord
-initialCoord = C (-1) 2
+appendList :: List a -> List a -> List a
+appendList Empty Empty                  = Empty
+appendList a     Empty                  = a
+appendList Empty b                      = b
+appendList (Entry a as) (Entry b Empty) = Entry a (appendList as (Entry b Empty))
+appendList a (Entry b bs)               = appendList (appendList a (Entry b Empty)) bs
 
-initialPlayerState :: PlayerState
-initialPlayerState = S initialCoord R
+initialPlayerPosition :: Coord
+initialPlayerPosition = C (-1) 2
+
+collect21times something = go (-10)
+  where
+    go 11 = Empty
+    go n = appendList (something n) (go (n + 1))
+
+initialBoxes :: List Coord
+initialBoxes = collect21times (\x -> collect21times (\y -> case maze (C x y) initialPlayerPosition of
+  Box -> Entry (C x y) Empty
+  _   -> Empty
+  ))
+
+initialState :: State
+initialState = S initialPlayerPosition R initialBoxes
 
 atCoord :: Coord -> Picture -> Picture
 atCoord (C x y) pic = translated (fromIntegral x) (fromIntegral y) pic
@@ -77,13 +96,13 @@ restrictedMovement currentCoord newCoord
   | maze newCoord currentCoord == Box     = currentCoord
   | maze newCoord currentCoord == Ground  = newCoord
 
-handleEvent :: Event -> PlayerState -> PlayerState
-handleEvent (KeyPress key) (S c dir)
-  | key == "Right" = S (restrictedMovement c (adjacentCoords R c)) R
-  | key == "Up"    = S (restrictedMovement c (adjacentCoords U c)) U
-  | key == "Left"  = S (restrictedMovement c (adjacentCoords L c)) L
-  | key == "Down"  = S (restrictedMovement c (adjacentCoords D c)) D
-  | otherwise      = S c dir
+handleEvent :: Event -> State -> State
+handleEvent (KeyPress key) (S c dir boxes)
+  | key == "Right" = S (restrictedMovement c (adjacentCoords R c)) R boxes
+  | key == "Up"    = S (restrictedMovement c (adjacentCoords U c)) U boxes
+  | key == "Left"  = S (restrictedMovement c (adjacentCoords L c)) L boxes
+  | key == "Down"  = S (restrictedMovement c (adjacentCoords D c)) D boxes
+  | otherwise      = S c dir boxes
 handleEvent _ s = s
 
 startScreen :: Picture
@@ -120,8 +139,6 @@ runActivity :: Activity s -> IO ()
 runActivity (Activity state0 handle draw)
   = activityOf state0 handle draw
 
-data List a = Empty | Entry a (List a)
-
 someBoxCoords :: List Coord
 someBoxCoords = Entry (C 2 2) (Entry (C 3 3) (Entry (C (-1) 0) Empty))
 
@@ -148,7 +165,13 @@ movingBoxes = Activity someBoxCoords handle draw
 
 main :: IO ()
 --main = runActivity movingBoxes
-main = drawingOf (pictureOfBoxes someBoxCoords)
---main = runActivity (resettable (withStartScreen (Activity initialPlayerState handleEvent pictureOfMaze)))
---main = startScreenActivityOf initialPlayerState handleEvent pictureOfMaze
+main = drawingOf (pictureOfBoxes initialBoxes)
+--main = runActivity (resettable (withStartScreen (Activity initialState handleEvent pictureOfMaze)))
+--main = startScreenActivityOf initialState handleEvent pictureOfMaze
 --main = drawingOf playerUpFaced
+
+intList1 :: List Integer
+intList2 :: List Integer
+intList1 = Entry 1 (Entry 2 (Entry 3 Empty))
+intList2 = Entry 4 (Entry 5 (Entry 6 Empty))
+--main = print (appendList intList1 intList2)
