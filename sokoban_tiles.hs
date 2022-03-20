@@ -83,24 +83,30 @@ handleEvent (KeyPress key) (S c dir)
   | key == "Up"    = S (restrictedMovement c (adjacentCoords U c)) U
   | key == "Left"  = S (restrictedMovement c (adjacentCoords L c)) L
   | key == "Down"  = S (restrictedMovement c (adjacentCoords D c)) D
-  | key == "Esc"   = initialPlayerState
   | otherwise      = S c dir
 handleEvent _ s = s
-
-handleTime :: Double -> PlayerState -> PlayerState
-handleTime _ s = s
 
 startScreen :: Picture
 startScreen = scaled 3 3 (lettering "Sokoban!")
 
 data SSState world = StartScreen | Running world
 
-startScreenActivityOf ::
-  world -> (Event -> world -> world) -> (world -> Picture) ->
-  IO ()
+data Activity world = Activity
+  world
+  (Event -> world -> world)
+  (world -> Picture)
 
-startScreenActivityOf state0 handle draw
-  = activityOf state0' handle' draw'
+resettable :: Activity s -> Activity s
+resettable (Activity state0 handle draw)
+  = Activity state0 handle' draw
+  where
+    handle' (KeyPress key) _
+      | key == "Esc" = state0
+    handle' e s = handle e s
+
+withStartScreen :: Activity s -> Activity (SSState s)
+withStartScreen (Activity state0 handle draw)
+  = Activity state0' handle' draw'
   where
     state0' = StartScreen
     handle' (KeyPress key) StartScreen
@@ -110,6 +116,11 @@ startScreenActivityOf state0 handle draw
     draw' StartScreen = startScreen
     draw' (Running s) = draw s
 
+runActivity :: Activity s -> IO ()
+runActivity (Activity state0 handle draw)
+  = activityOf state0 handle draw
+
 main :: IO ()
-main = startScreenActivityOf initialPlayerState handleEvent pictureOfMaze
+main = runActivity (resettable (withStartScreen (Activity initialPlayerState handleEvent pictureOfMaze)))
+--main = startScreenActivityOf initialPlayerState handleEvent pictureOfMaze
 --main = drawingOf playerUpFaced
