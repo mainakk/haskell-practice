@@ -120,7 +120,35 @@ runActivity :: Activity s -> IO ()
 runActivity (Activity state0 handle draw)
   = activityOf state0 handle draw
 
+data List a = Empty | Entry a (List a)
+
+someBoxCoords :: List Coord
+someBoxCoords = Entry (C 2 2) (Entry (C 3 3) (Entry (C (-1) 0) Empty))
+
+mapList _ Empty = Empty
+mapList f (Entry c cs) = Entry (f c) (mapList f cs)
+
+combine :: List Picture -> Picture
+combine Empty = blank
+combine (Entry p ps) = p & combine ps
+
+pictureOfBoxes :: List Coord -> Picture
+pictureOfBoxes cs = combine (mapList (\c -> atCoord c (drawTile Box R)) cs)
+
+movingBoxes :: Activity (List Coord)
+movingBoxes = Activity someBoxCoords handle draw
+  where
+    draw = pictureOfBoxes
+    handle (KeyPress key) s
+      | key == "Right" = mapList (adjacentCoords R) s
+      | key == "Up" = mapList (adjacentCoords U) s
+      | key == "Left" = mapList (adjacentCoords L) s
+      | key == "Down" = mapList (adjacentCoords D) s
+    handle _ s = s
+
 main :: IO ()
-main = runActivity (resettable (withStartScreen (Activity initialPlayerState handleEvent pictureOfMaze)))
+--main = runActivity movingBoxes
+main = drawingOf (pictureOfBoxes someBoxCoords)
+--main = runActivity (resettable (withStartScreen (Activity initialPlayerState handleEvent pictureOfMaze)))
 --main = startScreenActivityOf initialPlayerState handleEvent pictureOfMaze
 --main = drawingOf playerUpFaced
