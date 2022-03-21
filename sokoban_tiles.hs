@@ -106,20 +106,29 @@ adjacentCoords U (C x y) = C x (y + 1)
 adjacentCoords L (C x y) = C (x - 1) y
 adjacentCoords D (C x y) = C x (y - 1)
 
-restrictedMovement :: Coord -> Coord -> Coord
-restrictedMovement currentCoord newCoord
-  | maze newCoord == Outside = currentCoord
-  | maze newCoord == Wall    = currentCoord
-  | maze newCoord == Storage = newCoord
-  | maze newCoord == Box     = currentCoord
-  | maze newCoord == Ground  = newCoord
+isMoveSuccessful :: Coord -> Direction -> Bool
+isMoveSuccessful c dir = case maze newCoord of
+  Box     -> case maze (adjacentCoords dir newCoord) of
+    Storage -> True
+    Ground  -> True
+    _       -> False
+  Storage -> True
+  Ground  -> True
+  _       -> False
+  where
+    newCoord = adjacentCoords dir c
+
+restrictedMovement :: Coord -> Direction -> Coord
+restrictedMovement c dir = case isMoveSuccessful c dir of
+  True  -> (adjacentCoords dir c)
+  False -> c
 
 handleEvent :: Event -> State -> State
 handleEvent (KeyPress key) (S c dir boxes)
-  | key == "Right" = S (restrictedMovement c (adjacentCoords R c)) R boxes
-  | key == "Up"    = S (restrictedMovement c (adjacentCoords U c)) U boxes
-  | key == "Left"  = S (restrictedMovement c (adjacentCoords L c)) L boxes
-  | key == "Down"  = S (restrictedMovement c (adjacentCoords D c)) D boxes
+  | key == "Right" = S (restrictedMovement c R) R boxes
+  | key == "Up"    = S (restrictedMovement c U) U boxes
+  | key == "Left"  = S (restrictedMovement c L) L boxes
+  | key == "Down"  = S (restrictedMovement c D) D boxes
   | otherwise      = S c dir boxes
 handleEvent _ s = s
 
