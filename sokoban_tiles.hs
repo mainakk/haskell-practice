@@ -118,17 +118,29 @@ isMoveSuccessful c dir = case maze newCoord of
   where
     newCoord = adjacentCoords dir c
 
-restrictedMovement :: Coord -> Direction -> Coord
-restrictedMovement c dir = case isMoveSuccessful c dir of
-  True  -> (adjacentCoords dir c)
+moveFromTo :: Coord -> Coord -> Coord -> Coord
+moveFromTo sourceCoord destCoord c = case eqCoord sourceCoord c of
+  True  -> destCoord
   False -> c
+
+moveBoxes :: Coord -> Coord -> List Coord -> List Coord
+moveBoxes sourceCoord destCoord boxes = mapList (moveFromTo sourceCoord destCoord) boxes
+
+restrictedState :: State -> State
+restrictedState (S c dir boxes) = case isMoveSuccessful c dir of
+  True  -> S newCoord dir (case maze newCoord of
+    Box -> moveBoxes newCoord (adjacentCoords dir newCoord) boxes
+    _   -> boxes)
+  False -> S c dir boxes
+  where
+    newCoord = adjacentCoords dir c
 
 handleEvent :: Event -> State -> State
 handleEvent (KeyPress key) (S c dir boxes)
-  | key == "Right" = S (restrictedMovement c R) R boxes
-  | key == "Up"    = S (restrictedMovement c U) U boxes
-  | key == "Left"  = S (restrictedMovement c L) L boxes
-  | key == "Down"  = S (restrictedMovement c D) D boxes
+  | key == "Right" = restrictedState (S c R boxes)
+  | key == "Up"    = restrictedState (S c U boxes)
+  | key == "Left"  = restrictedState (S c L boxes)
+  | key == "Down"  = restrictedState (S c D boxes)
   | otherwise      = S c dir boxes
 handleEvent _ s = s
 
