@@ -51,9 +51,12 @@ maze (C x y)
   | x >= -2    && y == 0     = Box
   | otherwise                = Ground
 
-noBoxMaze c = case maze c of
-  Box -> Ground
-  t   -> t
+noBoxMaze (C x y)
+  | abs x > 4  || abs y > 4  = Outside
+  | abs x == 4 || abs y == 4 = Wall
+  | x ==  2    && y <= 0     = Wall
+  | x ==  3    && y <= 0     = Storage
+  | otherwise                = Ground
 
 eqCoord (C x1 y1) (C x2 y2) = x1 == x2 && y1 == y2
 
@@ -61,7 +64,7 @@ inCoords Empty cin = False
 inCoords (Entry c cs) cin = eqCoord c cin || inCoords cs cin
 
 mazeWithBoxes boxes c = case inCoords boxes c of
-  True  -> maze c
+  True  -> Box
   False -> noBoxMaze c
 
 drawTileAt (C x y) = translated (fromIntegral x) (fromIntegral y) (drawTile (noBoxMaze (C x y)))
