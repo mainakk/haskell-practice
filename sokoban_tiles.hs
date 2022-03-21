@@ -7,7 +7,7 @@ playerWithFace :: Double -> Double -> Picture
 data Tile = Wall | Ground | Storage | Box | Player | Outside deriving (Enum, Eq)
 data Direction = R | U | L | D deriving (Enum, Eq)
 drawTile :: Tile -> Picture
-data Coord = C Integer Integer
+data Coord = C Integer Integer deriving (Show)
 data State = S Coord Direction (List Coord)
 drawTileAt :: Coord -> Picture
 maze :: Coord -> Tile
@@ -58,9 +58,9 @@ noBoxMaze c = case maze c of
 eqCoord (C x1 y1) (C x2 y2) = x1 == x2 && y1 == y2
 
 inCoords Empty cin = False
-inCoords (Entry c cs) cin = eqCoord c cin && inCoords cs cin
+inCoords (Entry c cs) cin = eqCoord c cin || inCoords cs cin
 
-mazeWithBoxes cs c = case inCoords cs c of
+mazeWithBoxes boxes c = case inCoords boxes c of
   True  -> maze c
   False -> noBoxMaze c
 
@@ -106,9 +106,9 @@ adjacentCoords U (C x y) = C x (y + 1)
 adjacentCoords L (C x y) = C (x - 1) y
 adjacentCoords D (C x y) = C x (y - 1)
 
-isMoveSuccessful :: Coord -> Direction -> Bool
-isMoveSuccessful c dir = case maze newCoord of
-  Box     -> case maze (adjacentCoords dir newCoord) of
+isMoveSuccessful :: State -> Bool
+isMoveSuccessful (S c dir boxes) = case mazeWithBoxes boxes newCoord of
+  Box     -> case mazeWithBoxes boxes (adjacentCoords dir newCoord) of
     Storage -> True
     Ground  -> True
     _       -> False
@@ -127,10 +127,8 @@ moveBoxes :: Coord -> Coord -> List Coord -> List Coord
 moveBoxes sourceCoord destCoord boxes = mapList (moveFromTo sourceCoord destCoord) boxes
 
 restrictedState :: State -> State
-restrictedState (S c dir boxes) = case isMoveSuccessful c dir of
-  True  -> S newCoord dir (case maze newCoord of
-    Box -> moveBoxes newCoord (adjacentCoords dir newCoord) boxes
-    _   -> boxes)
+restrictedState (S c dir boxes) = case isMoveSuccessful (S c dir boxes) of
+  True  -> S newCoord dir (moveBoxes newCoord (adjacentCoords dir newCoord) boxes)
   False -> S c dir boxes
   where
     newCoord = adjacentCoords dir c
