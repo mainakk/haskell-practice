@@ -6,12 +6,13 @@ playerRightFaced, playerLeftFaced, playerUpFaced, playerDownFaced :: Picture
 playerWithFace :: Double -> Double -> Picture
 data Tile = Wall | Ground | Storage | Box | Player | Outside deriving (Enum, Eq)
 data Direction = R | U | L | D deriving (Enum, Eq)
-drawTile :: Tile -> Direction -> Picture
+drawTile :: Tile -> Picture
 data Coord = C Integer Integer
 data State = S Coord Direction (List Coord)
-drawTileAt :: Coord -> State -> Picture
-maze :: Coord -> Coord -> Tile
-pictureOfMaze :: State -> Picture
+drawTileAt :: Coord -> Picture
+maze :: Coord -> Tile
+pictureOfMaze :: Picture
+pictureOfPlayerFace :: Direction -> Picture
 draw21times :: (Integer -> Picture) -> Picture
 data List a = Empty | Entry a (List a) deriving (Show)
 
@@ -27,18 +28,18 @@ playerUpFaced    = playerWithFace (pi / 4) (-pi * 5 / 4)
 playerLeftFaced  = playerWithFace (pi * 3 / 4) (-pi * 3 / 4)
 playerDownFaced  = playerWithFace (pi * 5 / 4) (-pi / 4)
 
-drawTile Wall _ = wall
-drawTile Ground _ = ground
-drawTile Storage _ = storage
-drawTile Box _ = box
-drawTile Player R = playerRightFaced
-drawTile Player U = playerUpFaced
-drawTile Player L = playerLeftFaced
-drawTile Player D = playerDownFaced
-drawTile Outside _ = outside
+pictureOfPlayerFace R = playerRightFaced
+pictureOfPlayerFace U = playerUpFaced
+pictureOfPlayerFace L = playerLeftFaced
+pictureOfPlayerFace D = playerDownFaced
 
-maze (C x y) (C px py)
-  | x == px && y == py       = Player
+drawTile Wall = wall
+drawTile Ground = ground
+drawTile Storage = storage
+drawTile Box = box
+drawTile Outside = outside
+
+maze (C x y)
   | abs x > 4  || abs y > 4  = Outside
   | abs x == 4 || abs y == 4 = Wall
   | x ==  2 && y <= 0        = Wall
@@ -46,14 +47,14 @@ maze (C x y) (C px py)
   | x >= -2 && y == 0        = Box
   | otherwise                = Ground
 
-drawTileAt (C x y) (S playerCoord playerDir _) = translated (fromIntegral x) (fromIntegral y) (drawTile (maze (C x y) playerCoord) playerDir)
+drawTileAt (C x y) = translated (fromIntegral x) (fromIntegral y) (drawTile (maze (C x y)))
 
 draw21times something = go (-10)
   where
     go 11 = blank
     go n = something n & go (n + 1)
 
-pictureOfMaze playerState = draw21times (\x -> draw21times (\y -> drawTileAt (C x y) playerState))
+pictureOfMaze = draw21times (\x -> draw21times (\y -> drawTileAt (C x y)))
 
 appendList :: List a -> List a -> List a
 appendList Empty Empty                  = Empty
@@ -71,7 +72,7 @@ collect21times something = go (-10)
     go n = appendList (something n) (go (n + 1))
 
 initialBoxes :: List Coord
-initialBoxes = collect21times (\x -> collect21times (\y -> case maze (C x y) initialPlayerPosition of
+initialBoxes = collect21times (\x -> collect21times (\y -> case maze (C x y) of
   Box -> Entry (C x y) Empty
   _   -> Empty
   ))
@@ -90,11 +91,11 @@ adjacentCoords D (C x y) = C x (y - 1)
 
 restrictedMovement :: Coord -> Coord -> Coord
 restrictedMovement currentCoord newCoord
-  | maze newCoord currentCoord == Outside = currentCoord
-  | maze newCoord currentCoord == Wall    = currentCoord
-  | maze newCoord currentCoord == Storage = newCoord
-  | maze newCoord currentCoord == Box     = currentCoord
-  | maze newCoord currentCoord == Ground  = newCoord
+  | maze newCoord == Outside = currentCoord
+  | maze newCoord == Wall    = currentCoord
+  | maze newCoord == Storage = newCoord
+  | maze newCoord == Box     = currentCoord
+  | maze newCoord == Ground  = newCoord
 
 handleEvent :: Event -> State -> State
 handleEvent (KeyPress key) (S c dir boxes)
@@ -104,6 +105,9 @@ handleEvent (KeyPress key) (S c dir boxes)
   | key == "Down"  = S (restrictedMovement c (adjacentCoords D c)) D boxes
   | otherwise      = S c dir boxes
 handleEvent _ s = s
+
+handleDraw :: State -> Picture
+handleDraw (S coord dir _) = atCoord coord (pictureOfPlayerFace dir) & pictureOfMaze
 
 startScreen :: Picture
 startScreen = scaled 3 3 (lettering "Sokoban!")
@@ -150,7 +154,7 @@ combine Empty = blank
 combine (Entry p ps) = p & combine ps
 
 pictureOfBoxes :: List Coord -> Picture
-pictureOfBoxes cs = combine (mapList (\c -> atCoord c (drawTile Box R)) cs)
+pictureOfBoxes cs = combine (mapList (\c -> atCoord c (drawTile Box)) cs)
 
 movingBoxes :: Activity (List Coord)
 movingBoxes = Activity someBoxCoords handle draw
@@ -165,8 +169,8 @@ movingBoxes = Activity someBoxCoords handle draw
 
 main :: IO ()
 --main = runActivity movingBoxes
-main = drawingOf (pictureOfBoxes initialBoxes)
---main = runActivity (resettable (withStartScreen (Activity initialState handleEvent pictureOfMaze)))
+--main = drawingOf (pictureOfBoxes initialBoxes)
+main = runActivity (resettable (withStartScreen (Activity initialState handleEvent handleDraw)))
 --main = startScreenActivityOf initialState handleEvent pictureOfMaze
 --main = drawingOf playerUpFaced
 
