@@ -11,6 +11,10 @@ data Coord = C Integer Integer
 data State = S Coord Direction (List Coord)
 drawTileAt :: Coord -> Picture
 maze :: Coord -> Tile
+noBoxMaze :: Coord -> Tile
+mazeWithBoxes :: List Coord -> Coord -> Tile
+eqCoord :: Coord -> Coord -> Bool
+inCoords :: List Coord -> Coord -> Bool
 pictureOfMaze :: Picture
 pictureOfPlayerFace :: Direction -> Picture
 draw21times :: (Integer -> Picture) -> Picture
@@ -42,12 +46,25 @@ drawTile Outside = outside
 maze (C x y)
   | abs x > 4  || abs y > 4  = Outside
   | abs x == 4 || abs y == 4 = Wall
-  | x ==  2 && y <= 0        = Wall
-  | x ==  3 && y <= 0        = Storage
-  | x >= -2 && y == 0        = Box
+  | x ==  2    && y <= 0     = Wall
+  | x ==  3    && y <= 0     = Storage
+  | x >= -2    && y == 0     = Box
   | otherwise                = Ground
 
-drawTileAt (C x y) = translated (fromIntegral x) (fromIntegral y) (drawTile (maze (C x y)))
+noBoxMaze c = case maze c of
+  Box -> Ground
+  t   -> t
+
+eqCoord (C x1 y1) (C x2 y2) = x1 == x2 && y1 == y2
+
+inCoords Empty cin = False
+inCoords (Entry c cs) cin = eqCoord c cin && inCoords cs cin
+
+mazeWithBoxes cs c = case inCoords cs c of
+  True  -> maze c
+  False -> noBoxMaze c
+
+drawTileAt (C x y) = translated (fromIntegral x) (fromIntegral y) (drawTile (noBoxMaze (C x y)))
 
 draw21times something = go (-10)
   where
@@ -107,7 +124,7 @@ handleEvent (KeyPress key) (S c dir boxes)
 handleEvent _ s = s
 
 handleDraw :: State -> Picture
-handleDraw (S coord dir _) = atCoord coord (pictureOfPlayerFace dir) & pictureOfMaze
+handleDraw (S coord dir cs) = atCoord coord (pictureOfPlayerFace dir) & pictureOfBoxes cs & pictureOfMaze
 
 startScreen :: Picture
 startScreen = scaled 3 3 (lettering "Sokoban!")
