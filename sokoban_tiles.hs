@@ -136,8 +136,19 @@ restrictedState (S c dir boxes) = case isMoveSuccessful (S c dir boxes) of
   where
     newCoord = adjacentCoords dir c
 
+isOnStorage :: Coord -> Bool
+isOnStorage c = maze c == Storage
+
+allList :: List Bool -> Bool
+allList Empty = True
+allList (Entry a as) = a && allList as
+
+isWon :: State -> Bool
+isWon (S c dir boxes) = allList (mapList isOnStorage boxes)
+
 handleEvent :: Event -> State -> State
 handleEvent (KeyPress key) (S c dir boxes)
+  | isWon (S c dir boxes) = S c dir boxes
   | key == "Right" = restrictedState (S c R boxes)
   | key == "Up"    = restrictedState (S c U boxes)
   | key == "Left"  = restrictedState (S c L boxes)
@@ -145,8 +156,13 @@ handleEvent (KeyPress key) (S c dir boxes)
   | otherwise      = S c dir boxes
 handleEvent _ s = s
 
+winScreen :: Picture
+winScreen = atCoord (C 0 6) (scaled 3 3 (lettering "WON!"))
+
 handleDraw :: State -> Picture
-handleDraw (S coord dir cs) = atCoord coord (pictureOfPlayerFace dir) & pictureOfBoxes cs & pictureOfMaze
+handleDraw (S c dir boxes) = (case isWon (S c dir boxes) of
+  True  -> winScreen
+  False -> blank) & atCoord c (pictureOfPlayerFace dir) & pictureOfBoxes boxes & pictureOfMaze
 
 startScreen :: Picture
 startScreen = scaled 3 3 (lettering "Sokoban!")
