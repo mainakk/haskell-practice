@@ -170,7 +170,7 @@ handleDraw (S c dir boxes) = (case isWon (S c dir boxes) of
 startScreen :: Picture
 startScreen = scaled 3 3 (lettering "Sokoban!")
 
-data SSState world = StartScreen | Running world
+data SSState world = StartScreen | Running world deriving Eq
 
 data Activity world = Activity
   world
@@ -247,7 +247,7 @@ sokoban = Activity initialState handleEvent handleDraw
 main :: IO ()
 --main = runActivity movingBoxes
 --main = drawingOf (pictureOfBoxes initialBoxes)
-main = runActivity (resettable (withStartScreen (withUndo sokoban)))
+main = runActivity (resettable (withUndo (withStartScreen sokoban)))
 --main = startScreenActivityOf initialState handleEvent pictureOfMaze
 --main = drawingOf playerUpFaced
 
