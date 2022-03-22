@@ -157,7 +157,7 @@ handleEvent (KeyPress key) (S c dir boxes)
 handleEvent _ s = s
 
 winScreen :: Picture
-winScreen = atCoord (C 0 6) (scaled 3 3 (lettering "WON!"))
+winScreen = atCoord (C 0 6) (scaled 3 3 (lettering "You won!"))
 
 handleDraw :: State -> Picture
 handleDraw (S c dir boxes) = (case isWon (S c dir boxes) of
