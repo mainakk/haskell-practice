@@ -13,12 +13,15 @@ drawTileAt :: Coord -> Picture
 maze :: Coord -> Tile
 noBoxMaze :: Coord -> Tile
 mazeWithBoxes :: List Coord -> Coord -> Tile
-eqCoord :: Coord -> Coord -> Bool
 inCoords :: List Coord -> Coord -> Bool
 pictureOfMaze :: Picture
 pictureOfPlayerFace :: Direction -> Picture
 draw21times :: (Integer -> Picture) -> Picture
 data List a = Empty | Entry a (List a) deriving (Show)
+
+instance Eq Coord where
+  C x1 y1 == C x2 y2 = x1 == x2 && y1 == y2
+  c1 /= c2 = not (c1 == c2)
 
 wall = colored gray (solidRectangle 1 1)
 ground = colored yellow (solidRectangle 1 1)
@@ -61,7 +64,7 @@ noBoxMaze (C x y)
 eqCoord (C x1 y1) (C x2 y2) = x1 == x2 && y1 == y2
 
 inCoords Empty cin = False
-inCoords (Entry c cs) cin = eqCoord c cin || inCoords cs cin
+inCoords (Entry c cs) cin = c == cin || inCoords cs cin
 
 mazeWithBoxes boxes c = case inCoords boxes c of
   True  -> Box
@@ -121,10 +124,10 @@ isMoveSuccessful (S c dir boxes) = case mazeWithBoxes boxes newCoord of
   where
     newCoord = adjacentCoords dir c
 
-moveFromTo :: Coord -> Coord -> Coord -> Coord
-moveFromTo sourceCoord destCoord c = case eqCoord sourceCoord c of
-  True  -> destCoord
-  False -> c
+moveFromTo :: Eq a => a -> a -> a -> a
+moveFromTo a b c
+  | a == c    = b
+  | otherwise = c
 
 moveBoxes :: Coord -> Coord -> List Coord -> List Coord
 moveBoxes sourceCoord destCoord boxes = mapList (moveFromTo sourceCoord destCoord) boxes
