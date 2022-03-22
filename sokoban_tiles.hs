@@ -8,7 +8,7 @@ data Tile = Wall | Ground | Storage | Box | Player | Outside deriving (Enum, Eq)
 data Direction = R | U | L | D deriving (Enum, Eq)
 drawTile :: Tile -> Picture
 data Coord = C Integer Integer deriving (Show)
-data State = S Coord Direction (List Coord)
+data State = S Coord Direction (List Coord) deriving Eq
 drawTileAt :: Coord -> Picture
 maze :: Coord -> Tile
 noBoxMaze :: Coord -> Tile
@@ -17,7 +17,7 @@ inCoords :: List Coord -> Coord -> Bool
 pictureOfMaze :: Picture
 pictureOfPlayerFace :: Direction -> Picture
 draw21times :: (Integer -> Picture) -> Picture
-data List a = Empty | Entry a (List a) deriving (Show)
+data List a = Empty | Entry a (List a) deriving (Show, Eq)
 
 instance Eq Coord where
   C x1 y1 == C x2 y2 = x1 == x2 && y1 == y2
@@ -197,6 +197,22 @@ withStartScreen (Activity state0 handle draw)
     draw' StartScreen = startScreen
     draw' (Running s) = draw s
 
+data WithUndo a = WithUndo a (List a)
+
+withUndo :: Eq s => Activity s -> Activity (WithUndo s)
+withUndo (Activity state0 handle draw)
+  = Activity state0' handle' draw'
+  where
+    state0' = WithUndo state0 Empty
+    handle' (KeyPress key) (WithUndo s stack)
+      | key == "U" = case stack of Entry s' stack' -> WithUndo s' stack'
+                                   Empty           -> WithUndo s Empty
+    handle' e              (WithUndo s stack)
+      | s' == s   = WithUndo s stack
+      | otherwise = WithUndo s' (Entry s stack)
+        where s' = handle e s
+    draw' (WithUndo s _) = draw s
+
 runActivity :: Activity s -> IO ()
 runActivity (Activity state0 handle draw)
   = activityOf state0 handle draw
@@ -225,10 +241,13 @@ movingBoxes = Activity someBoxCoords handle draw
       | key == "Down" = mapList (adjacentCoords D) s
     handle _ s = s
 
+sokoban :: Activity State
+sokoban = Activity initialState handleEvent handleDraw
+
 main :: IO ()
 --main = runActivity movingBoxes
 --main = drawingOf (pictureOfBoxes initialBoxes)
-main = runActivity (resettable (withStartScreen (Activity initialState handleEvent handleDraw)))
+main = runActivity (resettable (withStartScreen (withUndo sokoban)))
 --main = startScreenActivityOf initialState handleEvent pictureOfMaze
 --main = drawingOf playerUpFaced
 
