@@ -22,6 +22,28 @@ elemList :: Eq a => a -> List a -> Bool
 elemList ain Empty = False
 elemList ain (Entry a as) = ain == a || elemList ain as
 
+appendList :: List a -> List a -> List a
+appendList Empty Empty                  = Empty
+appendList a     Empty                  = a
+appendList Empty b                      = b
+appendList (Entry a as) (Entry b Empty) = Entry a (appendList as (Entry b Empty))
+appendList a (Entry b bs)               = appendList (appendList a (Entry b Empty)) bs
+
+listLength :: List a -> Integer
+listLength Empty = 0
+listLength (Entry a as) = 1 + listLength as
+
+filterList :: (a -> Bool) -> List a -> List a
+filterList _ Empty = Empty
+filterList fn (Entry a as)
+  | fn a      = Entry a (filterList fn as)
+  | otherwise = filterList fn as
+
+nth :: List a -> Integer -> a
+nth Empty _ = error "list too short"
+nth (Entry a as) 1 = a
+nth (Entry a as) n = nth as (n - 1)
+
 instance Eq Coord where
   C x1 y1 == C x2 y2 = x1 == x2 && y1 == y2
   c1 /= c2 = not (c1 == c2)
@@ -81,13 +103,6 @@ draw21times something = go (-10)
     go n = something n & go (n + 1)
 
 pictureOfMaze = draw21times (\x -> draw21times (\y -> drawTileAt (C x y)))
-
-appendList :: List a -> List a -> List a
-appendList Empty Empty                  = Empty
-appendList a     Empty                  = a
-appendList Empty b                      = b
-appendList (Entry a as) (Entry b Empty) = Entry a (appendList as (Entry b Empty))
-appendList a (Entry b bs)               = appendList (appendList a (Entry b Empty)) bs
 
 initialPlayerPosition :: Coord
 initialPlayerPosition = C (-1) 2
