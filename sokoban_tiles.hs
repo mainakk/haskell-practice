@@ -205,20 +205,30 @@ nthMaze n = maze
 
 handleEvent :: Event -> State -> State
 handleEvent (KeyPress key) (S c dir boxes level)
-  | isWon (S c dir boxes level) = S c dir boxes level
+  | key == " " && won && not isLastLevel = S (initialPlayerPosition nextLevel) R (initialBoxes nextLevel) nextLevel
+  | won = S c dir boxes level
   | key == "Right" = restrictedState (S c R boxes level)
   | key == "Up"    = restrictedState (S c U boxes level)
   | key == "Left"  = restrictedState (S c L boxes level)
   | key == "Down"  = restrictedState (S c D boxes level)
   | otherwise      = S c dir boxes level
+    where
+      won = isWon (S c dir boxes level)
+      isLastLevel = level == listLength mazes
+      nextLevel = level + 1
 handleEvent _ s = s
 
 winScreen :: Picture
 winScreen = atCoord (C 0 6) (scaled 3 3 (lettering "You won!"))
 
+allWinScreen :: Picture
+allWinScreen = atCoord (C 0 6) (scaled 3 3 (lettering "All done!"))
+
 handleDraw :: State -> Picture
-handleDraw (S c dir boxes level) = (if isWon (S c dir boxes level) then winScreen else blank)
+handleDraw (S c dir boxes level) = (if isWon (S c dir boxes level) then (if isLastLevel then allWinScreen else winScreen) else blank)
   & atCoord c (pictureOfPlayerFace dir) & pictureOfBoxes boxes & pictureOfMaze (nthMaze level)
+    where
+      isLastLevel = level == listLength mazes
 
 startScreen :: Picture
 startScreen = scaled 3 3 (lettering "Sokoban!")
