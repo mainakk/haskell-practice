@@ -8,12 +8,11 @@ data Tile = Blank | Wall | Ground | Storage | Box deriving (Enum, Eq)
 data Direction = R | U | L | D deriving (Enum, Eq)
 drawTile :: Tile -> Picture
 data Coord = C Integer Integer deriving (Show)
-data State = S Coord Direction (List Coord) deriving Eq
-drawTileAt :: Coord -> Picture
-maze :: Coord -> Tile
-noBoxMaze :: Coord -> Tile
-mazeWithBoxes :: List Coord -> Coord -> Tile
-pictureOfMaze :: Picture
+data State = S Coord Direction (List Coord) Integer deriving Eq
+drawTileAt :: (Coord -> Tile) -> Coord -> Picture
+noBoxMaze :: (Coord -> Tile) -> Coord -> Tile
+mazeWithBoxes :: (Coord -> Tile) -> List Coord -> Coord -> Tile
+pictureOfMaze :: (Coord -> Tile) -> Picture
 pictureOfPlayerFace :: Direction -> Picture
 draw21times :: (Integer -> Picture) -> Picture
 data Maze = Maze Coord (Coord -> Tile) 
@@ -114,52 +113,43 @@ drawTile Ground  = ground
 drawTile Storage = storage
 drawTile Box     = box
 
-maze (C x y)
-  | abs x > 4  || abs y > 4  = Blank
-  | abs x == 4 || abs y == 4 = Wall
-  | x ==  2    && y <= 0     = Wall
-  | x ==  3    && y <= 0     = Storage
-  | x >= -2    && y == 0     = Box
-  | otherwise                = Ground
-
-noBoxMaze (C x y)
-  | abs x > 4  || abs y > 4  = Blank
-  | abs x == 4 || abs y == 4 = Wall
-  | x ==  2    && y <= 0     = Wall
-  | x ==  3    && y <= 0     = Storage
-  | otherwise                = Ground
+noBoxMaze maze c
+  | maze c == Box = Ground
+  | otherwise     = maze c
 
 eqCoord (C x1 y1) (C x2 y2) = x1 == x2 && y1 == y2
 
-mazeWithBoxes boxes c
+mazeWithBoxes maze boxes c
   | elemList c boxes = Box
-  | otherwise        = noBoxMaze c
+  | otherwise        = noBoxMaze maze c
 
-drawTileAt (C x y) = translated (fromIntegral x) (fromIntegral y) (drawTile (noBoxMaze (C x y)))
+drawTileAt maze (C x y) = translated (fromIntegral x) (fromIntegral y) (drawTile (noBoxMaze maze (C x y)))
 
 draw21times something = go (-10)
   where
     go 11 = blank
     go n = something n & go (n + 1)
 
-pictureOfMaze = draw21times (\x -> draw21times (\y -> drawTileAt (C x y)))
+pictureOfMaze maze = draw21times (\x -> draw21times (\y -> drawTileAt maze (C x y)))
 
-initialPlayerPosition :: Coord
-initialPlayerPosition = C (-1) 2
+initialPlayerPosition :: Integer -> Coord
+initialPlayerPosition n = initialPos
+  where
+    Maze initialPos _ = nth mazes n
 
 collect21times something = go (-10)
   where
     go 11 = Empty
     go n = appendList (something n) (go (n + 1))
 
-initialBoxes :: List Coord
-initialBoxes = collect21times (\x -> collect21times (\y -> case maze (C x y) of
+initialBoxes :: Integer -> List Coord
+initialBoxes n = collect21times (\x -> collect21times (\y -> case nthMaze n (C x y) of
   Box -> Entry (C x y) Empty
   _   -> Empty
   ))
 
-initialState :: State
-initialState = S initialPlayerPosition R initialBoxes
+initialState :: Integer -> State
+initialState n = S (initialPlayerPosition n) R (initialBoxes n) n
 
 atCoord :: Coord -> Picture -> Picture
 atCoord (C x y) pic = translated (fromIntegral x) (fromIntegral y) pic
@@ -171,8 +161,8 @@ adjacentCoords L (C x y) = C (x - 1) y
 adjacentCoords D (C x y) = C x (y - 1)
 
 isMoveSuccessful :: State -> Bool
-isMoveSuccessful (S c dir boxes) = case mazeWithBoxes boxes newCoord of
-  Box     -> case mazeWithBoxes boxes (adjacentCoords dir newCoord) of
+isMoveSuccessful (S c dir boxes level) = case mazeWithBoxes maze boxes newCoord of
+  Box     -> case mazeWithBoxes maze boxes (adjacentCoords dir newCoord) of
     Storage -> True
     Ground  -> True
     _       -> False
@@ -180,6 +170,7 @@ isMoveSuccessful (S c dir boxes) = case mazeWithBoxes boxes newCoord of
   Ground  -> True
   _       -> False
   where
+    maze  = nthMaze level
     newCoord = adjacentCoords dir c
 
 moveFromTo :: Eq a => a -> a -> a -> a
@@ -191,38 +182,43 @@ moveBoxes :: Coord -> Coord -> List Coord -> List Coord
 moveBoxes sourceCoord destCoord boxes = mapList (moveFromTo sourceCoord destCoord) boxes
 
 restrictedState :: State -> State
-restrictedState (S c dir boxes)
-  | isMoveSuccessful (S c dir boxes) = S newCoord dir (moveBoxes newCoord (adjacentCoords dir newCoord) boxes)
-  | otherwise = S c dir boxes
+restrictedState (S c dir boxes level)
+  | isMoveSuccessful (S c dir boxes level) = S newCoord dir (moveBoxes newCoord (adjacentCoords dir newCoord) boxes) level
+  | otherwise = S c dir boxes level
     where
       newCoord = adjacentCoords dir c
 
-isOnStorage :: Coord -> Bool
-isOnStorage c = maze c == Storage
+isOnStorage :: (Coord -> Tile) -> Coord -> Bool
+isOnStorage maze c = maze c == Storage
 
 allList :: List Bool -> Bool
 allList Empty = True
 allList (Entry a as) = a && allList as
 
 isWon :: State -> Bool
-isWon (S c dir boxes) = allList (mapList isOnStorage boxes)
+isWon (S c dir boxes level) = allList (mapList (isOnStorage (nthMaze level)) boxes)
+
+nthMaze :: Integer -> (Coord -> Tile)
+nthMaze n = maze
+  where
+    Maze _ maze = nth mazes n
 
 handleEvent :: Event -> State -> State
-handleEvent (KeyPress key) (S c dir boxes)
-  | isWon (S c dir boxes) = S c dir boxes
-  | key == "Right" = restrictedState (S c R boxes)
-  | key == "Up"    = restrictedState (S c U boxes)
-  | key == "Left"  = restrictedState (S c L boxes)
-  | key == "Down"  = restrictedState (S c D boxes)
-  | otherwise      = S c dir boxes
+handleEvent (KeyPress key) (S c dir boxes level)
+  | isWon (S c dir boxes level) = S c dir boxes level
+  | key == "Right" = restrictedState (S c R boxes level)
+  | key == "Up"    = restrictedState (S c U boxes level)
+  | key == "Left"  = restrictedState (S c L boxes level)
+  | key == "Down"  = restrictedState (S c D boxes level)
+  | otherwise      = S c dir boxes level
 handleEvent _ s = s
 
 winScreen :: Picture
 winScreen = atCoord (C 0 6) (scaled 3 3 (lettering "You won!"))
 
 handleDraw :: State -> Picture
-handleDraw (S c dir boxes) = (if isWon (S c dir boxes) then winScreen else blank)
-  & atCoord c (pictureOfPlayerFace dir) & pictureOfBoxes boxes & pictureOfMaze
+handleDraw (S c dir boxes level) = (if isWon (S c dir boxes level) then winScreen else blank)
+  & atCoord c (pictureOfPlayerFace dir) & pictureOfBoxes boxes & pictureOfMaze (nthMaze level)
 
 startScreen :: Picture
 startScreen = scaled 3 3 (lettering "Sokoban!")
@@ -296,7 +292,7 @@ movingBoxes = Activity someBoxCoords handle draw
     handle _ s = s
 
 sokoban :: Activity State
-sokoban = Activity initialState handleEvent handleDraw
+sokoban = Activity (initialState 1) handleEvent handleDraw
 
 main :: IO ()
 --main = runActivity movingBoxes
