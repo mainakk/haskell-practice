@@ -1,10 +1,10 @@
 {-# LANGUAGE OverloadedStrings #-}
 import CodeWorld
 
-wall, ground, storage, box, outside :: Picture
+wall, ground, storage, box :: Picture
 playerRightFaced, playerLeftFaced, playerUpFaced, playerDownFaced :: Picture
 playerWithFace :: Double -> Double -> Picture
-data Tile = Blank | Wall | Ground | Storage | Box | Player | Outside deriving (Enum, Eq)
+data Tile = Blank | Wall | Ground | Storage | Box deriving (Enum, Eq)
 data Direction = R | U | L | D deriving (Enum, Eq)
 drawTile :: Tile -> Picture
 data Coord = C Integer Integer deriving (Show)
@@ -16,6 +16,7 @@ mazeWithBoxes :: List Coord -> Coord -> Tile
 pictureOfMaze :: Picture
 pictureOfPlayerFace :: Direction -> Picture
 draw21times :: (Integer -> Picture) -> Picture
+data Maze = Maze Coord (Coord -> Tile) 
 data List a = Empty | Entry a (List a) deriving (Show, Eq)
 
 elemList :: Eq a => a -> List a -> Bool
@@ -33,6 +34,10 @@ listLength :: List a -> Integer
 listLength Empty = 0
 listLength (Entry a as) = 1 + listLength as
 
+mapList :: (a -> b) -> List a -> List b
+mapList _ Empty = Empty
+mapList f (Entry c cs) = Entry (f c) (mapList f cs)
+
 filterList :: (a -> Bool) -> List a -> List a
 filterList _ Empty = Empty
 filterList fn (Entry a as)
@@ -44,6 +49,45 @@ nth Empty _ = error "list too short"
 nth (Entry a as) 1 = a
 nth (Entry a as) n = nth as (n - 1)
 
+isGraphClosed :: Eq a => a -> (a -> List a) -> (a -> Bool) -> Bool
+isGraphClosed initial adjacent isOk =
+  go Empty (Entry initial Empty)
+  where
+    go _ Empty = True
+    go seen (Entry u us)
+      | elemList u seen = go seen us
+      | not (isOk u) = False
+      | otherwise = go (Entry u seen) (appendList (adjacent u) us)
+
+allDirections :: List Direction
+allDirections = Entry R (Entry U (Entry L (Entry D Empty)))
+
+isClosed :: Maze -> Bool
+isClosed (Maze initial mazeFn)
+  = elemList (mazeFn initial) (Entry Ground (Entry Storage Empty))
+  && isGraphClosed initial adjacent isOk
+  where
+    adjacent :: Coord -> List Coord
+    isOk :: Coord -> Bool
+    adjacent a = filterList (\node -> mazeFn node /= Wall) (mapList (\dir -> adjacentCoords dir a) allDirections)
+    isOk a = mazeFn a /= Blank
+
+pictureOfBools :: List Bool -> Picture
+pictureOfBools xs = translated (-fromIntegral k /2) (fromIntegral k) (go 0 xs)
+  where n = listLength xs
+        k = findK 0 -- k is the integer square of n
+        findK i | i * i >= n = i
+                | otherwise  = findK (i+1)
+        go _ Empty = blank
+        go i (Entry b bs) =
+          translated (fromIntegral (i `mod` k))
+                     (-fromIntegral (i `div` k))
+                     (pictureOfBool b)
+          & go (i+1) bs
+
+        pictureOfBool True =  colored green (solidCircle 0.4)
+        pictureOfBool False = colored red   (solidCircle 0.4)
+
 instance Eq Coord where
   C x1 y1 == C x2 y2 = x1 == x2 && y1 == y2
   c1 /= c2 = not (c1 == c2)
@@ -52,7 +96,6 @@ wall = colored gray (solidRectangle 1 1)
 ground = colored yellow (solidRectangle 1 1)
 storage = colored black (solidCircle 0.4) & colored yellow (solidRectangle 1 1)
 box = colored brown (solidRectangle 1 1)
-outside = colored green (solidRectangle 1 1)
 
 playerWithFace upperLip lowerLip = colored blue (sector upperLip lowerLip 0.4) & colored yellow (solidRectangle 1 1)
 playerRightFaced = playerWithFace (pi / 4) (pi * 7 / 4)
@@ -70,10 +113,9 @@ drawTile Wall    = wall
 drawTile Ground  = ground
 drawTile Storage = storage
 drawTile Box     = box
-drawTile Outside = outside
 
 maze (C x y)
-  | abs x > 4  || abs y > 4  = Outside
+  | abs x > 4  || abs y > 4  = Blank
   | abs x == 4 || abs y == 4 = Wall
   | x ==  2    && y <= 0     = Wall
   | x ==  3    && y <= 0     = Storage
@@ -81,15 +123,13 @@ maze (C x y)
   | otherwise                = Ground
 
 noBoxMaze (C x y)
-  | abs x > 4  || abs y > 4  = Outside
+  | abs x > 4  || abs y > 4  = Blank
   | abs x == 4 || abs y == 4 = Wall
   | x ==  2    && y <= 0     = Wall
   | x ==  3    && y <= 0     = Storage
   | otherwise                = Ground
 
 eqCoord (C x1 y1) (C x2 y2) = x1 == x2 && y1 == y2
-
-
 
 mazeWithBoxes boxes c
   | elemList c boxes = Box
@@ -151,11 +191,11 @@ moveBoxes :: Coord -> Coord -> List Coord -> List Coord
 moveBoxes sourceCoord destCoord boxes = mapList (moveFromTo sourceCoord destCoord) boxes
 
 restrictedState :: State -> State
-restrictedState (S c dir boxes) = case isMoveSuccessful (S c dir boxes) of
-  True  -> S newCoord dir (moveBoxes newCoord (adjacentCoords dir newCoord) boxes)
-  False -> S c dir boxes
-  where
-    newCoord = adjacentCoords dir c
+restrictedState (S c dir boxes)
+  | isMoveSuccessful (S c dir boxes) = S newCoord dir (moveBoxes newCoord (adjacentCoords dir newCoord) boxes)
+  | otherwise = S c dir boxes
+    where
+      newCoord = adjacentCoords dir c
 
 isOnStorage :: Coord -> Bool
 isOnStorage c = maze c == Storage
@@ -181,9 +221,8 @@ winScreen :: Picture
 winScreen = atCoord (C 0 6) (scaled 3 3 (lettering "You won!"))
 
 handleDraw :: State -> Picture
-handleDraw (S c dir boxes) = (case isWon (S c dir boxes) of
-  True  -> winScreen
-  False -> blank) & atCoord c (pictureOfPlayerFace dir) & pictureOfBoxes boxes & pictureOfMaze
+handleDraw (S c dir boxes) = (if isWon (S c dir boxes) then winScreen else blank)
+  & atCoord c (pictureOfPlayerFace dir) & pictureOfBoxes boxes & pictureOfMaze
 
 startScreen :: Picture
 startScreen = scaled 3 3 (lettering "Sokoban!")
@@ -238,9 +277,6 @@ runActivity (Activity state0 handle draw)
 someBoxCoords :: List Coord
 someBoxCoords = Entry (C 2 2) (Entry (C 3 3) (Entry (C (-1) 0) Empty))
 
-mapList _ Empty = Empty
-mapList f (Entry c cs) = Entry (f c) (mapList f cs)
-
 combine :: List Picture -> Picture
 combine Empty = blank
 combine (Entry p ps) = p & combine ps
@@ -267,15 +303,13 @@ main :: IO ()
 --main = drawingOf (pictureOfBoxes initialBoxes)
 main = runActivity (resettable (withUndo (withStartScreen sokoban)))
 --main = startScreenActivityOf initialState handleEvent pictureOfMaze
---main = drawingOf playerUpFaced
+--main = drawingOf (pictureOfBools (mapList isClosed extraMazes))
 
 intList1 :: List Integer
 intList2 :: List Integer
 intList1 = Entry 1 (Entry 2 (Entry 3 Empty))
 intList2 = Entry 4 (Entry 5 (Entry 6 Empty))
 --main = print (appendList intList1 intList2)
-
-data Maze = Maze Coord (Coord -> Tile) 
 
 mazes :: List Maze
 mazes =
