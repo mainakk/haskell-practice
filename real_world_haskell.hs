@@ -1,12 +1,10 @@
 {-# OPTIONS_GHC -Wno-unrecognised-pragmas #-}
 {-# HLINT ignore "Use camelCase" #-}
 
-{-# OPTIONS_GHC -Wno-unrecognised-pragmas #-}
-{-# HLINT ignore "Use camelCase" #-}
 import Data.Char (isControl, isAscii, isDigit)
 import Data.Foldable (maximumBy)
 import Data.Function (on)
-import Data.List (intercalate, transpose)
+import Data.List (intercalate, transpose, nub, findIndices)
 import Data.List.Split (splitWhen)
 
 halveEvens :: [Integer] -> [Integer]
@@ -108,4 +106,39 @@ testResults = [ ("halveEvens",      ex_halveEvens)
 
 formatTests :: [(String, [Bool])] -> String
 
-formatTests = undefined
+formatTest :: String -> [Bool] -> String
+
+formatTest name res
+   | and res = name ++ ": " ++ show resSuccessLength ++ "/" ++ show resLength ++ " successful tests\n"
+   | not (or res) = name ++ ": All " ++ show resLength ++ " tests failed.\n"
+   | otherwise = name ++ ": " ++ show resSuccessLength ++ "/" ++ show resLength ++ " successful tests. Failing tests: " ++ failedStr ++ "\n"
+      where
+         resLength = length res
+         resSuccessLength = length (filter id res)
+         resFailureLength = resLength - resSuccessLength
+         failedIndices = map succ (findIndices not res)
+         failedStr = intercalate ", " (map show (init failedIndices)) ++ " and " ++ show (last failedIndices)
+
+formatTests = concatMap (uncurry formatTest)
+
+wordCount :: String -> String
+
+wordCount text =
+   "Number of lines: " ++ show lineCount ++ "\n" ++
+   "Number of empty lines: " ++ show emptyLineCount ++ "\n" ++
+   "Number of words: " ++ show wordCount ++ "\n" ++
+   "Number of unique words: " ++ show uniqueWordCount ++ "\n" ++
+   "Number of words followed by themselves: " ++ show repeatedWordCount ++ "\n" ++
+   "Length of the longest line: " ++ show longestLineLength
+      where
+         lines_ = lines text
+         lineCount = length lines_
+         emptyLineCount = length (filter null lines_)
+         words_ = words text
+         wordCount = length words_
+         uniqueWordCount = length (nub words_)
+         repeatedWordCount = length (filter (uncurry (==)) (adjacents words_))
+         longestLineLength = maximumBy (compare `on` length) lines_
+
+main :: IO ()
+main = interact wordCount
