@@ -1,10 +1,9 @@
 {-# LANGUAGE OverloadedStrings #-}
-import CodeWorld
+
 import Data.List
 
+type Picture = Int -> Int -> Maybe Char
 wall, ground, storage, box :: Picture
-playerRightFaced, playerLeftFaced, playerUpFaced, playerDownFaced :: Picture
-playerWithFace :: Double -> Double -> Picture
 data Tile = Blank | Wall | Ground | Storage | Box deriving (Enum, Eq)
 data Direction = R | U | L | D deriving (Enum, Eq)
 drawTile :: Tile -> Picture
@@ -45,21 +44,37 @@ instance Eq Coord where
   C x1 y1 == C x2 y2 = x1 == x2 && y1 == y2
   c1 /= c2 = not (c1 == c2)
 
-wall = colored gray (solidRectangle 1 1)
-ground = colored yellow (solidRectangle 1 1)
-storage = colored black (solidCircle 0.4) & colored yellow (solidRectangle 1 1)
-box = colored brown (solidRectangle 1 1)
+blank :: Picture
+blank _ _ = Nothing
 
-playerWithFace upperLip lowerLip = colored blue (sector upperLip lowerLip 0.4) & colored yellow (solidRectangle 1 1)
-playerRightFaced = playerWithFace (pi / 4) (pi * 7 / 4)
-playerUpFaced    = playerWithFace (pi / 4) (-pi * 5 / 4)
-playerLeftFaced  = playerWithFace (pi * 3 / 4) (-pi * 3 / 4)
-playerDownFaced  = playerWithFace (pi * 5 / 4) (-pi / 4)
+(&) :: Picture -> Picture -> Picture
+(p1 & p2) x y = go (p1 x y)
+  where
+    go Nothing = p2 x y
+    go c       = c
 
-pictureOfPlayerFace R = playerRightFaced
-pictureOfPlayerFace U = playerUpFaced
-pictureOfPlayerFace L = playerLeftFaced
-pictureOfPlayerFace D = playerDownFaced
+translated :: Int -> Int -> Picture -> Picture
+translated dx dy p x y = p (x - dx) (y - dy)
+
+char :: Char -> Picture
+char c 0 0 = Just c
+char c _ _ = Nothing
+
+wall = char '#'
+ground = blank
+storage = char '*'
+box = char 'H'
+
+pictureOfPlayerFace R = char 'R'
+pictureOfPlayerFace U = char 'U'
+pictureOfPlayerFace L = char 'L'
+pictureOfPlayerFace D = char 'D'
+
+renderPicture :: Picture -> String
+renderPicture p = unlines [[go (uncurry p (x, y)) | x <- [- 10 .. 10]] | y <- [10, 9 .. -10]]
+  where
+    go Nothing = ' '
+    go (Just c) = c
 
 drawTile Blank   = blank
 drawTile Wall    = wall
@@ -153,8 +168,8 @@ nthMaze n = maze
   where
     Maze _ maze = mazes !! n
 
-handleEvent :: Event -> State -> State
-handleEvent (KeyPress key) (S c dir boxes level)
+handleEvent :: String -> State -> State
+handleEvent key (S c dir boxes level)
   | key == " " && won && not isLastLevel = S (initialPlayerPosition nextLevel) R (initialBoxes nextLevel) nextLevel
   | won = S c dir boxes level
   | key == "Right" = restrictedState (S c R boxes level)
@@ -166,44 +181,49 @@ handleEvent (KeyPress key) (S c dir boxes level)
       won = isWon (S c dir boxes level)
       isLastLevel = level == length mazes - 1
       nextLevel = level + 1
-handleEvent _ s = s
 
 winScreen :: Picture
-winScreen = atCoord (C 0 6) (scaled 3 3 (lettering "You won!"))
+winScreen = undefined
+--winScreen = atCoord (C 0 6) (lettering "You won!")
 
 allWinScreen :: Picture
-allWinScreen = atCoord (C 0 6) (scaled 3 3 (lettering "All done!"))
+allWinScreen = undefined
+--allWinScreen = atCoord (C 0 6) (lettering "All done!")
 
+{-
 handleDraw :: State -> Picture
 handleDraw (S c dir boxes level) = (if isWon (S c dir boxes level) then (if isLastLevel then allWinScreen else winScreen) else blank)
   & atCoord c (pictureOfPlayerFace dir) & pictureOfBoxes boxes & pictureOfMaze (nthMaze level)
     where
       isLastLevel = level == length mazes - 1
+-}
 
 startScreen :: Picture
-startScreen = scaled 3 3 (lettering "Sokoban!")
+startScreen = undefined
+--startScreen = lettering "Sokoban!"
 
 data SSState world = StartScreen | Running world deriving Eq
 
 data Activity world = Activity
   world
-  (Event -> world -> world)
-  (world -> Picture)
+  (String -> world -> world)
+  (world -> String)
 
 resettable :: Activity s -> Activity s
 resettable (Activity state0 handle draw)
   = Activity state0 handle' draw
   where
-    handle' (KeyPress key) _
+    handle' key _
       | key == "Esc" = state0
     handle' e s = handle e s
 
+{-
 withStartScreen :: Activity s -> Activity (SSState s)
 withStartScreen (Activity state0 handle draw)
   = Activity state0' handle' draw'
   where
     state0' = StartScreen
-    handle' (KeyPress key) StartScreen
+    handle' key StartScreen
       | key == " " = Running state0
     handle' _ StartScreen = StartScreen
     handle' e (Running s) = Running (handle e s)
@@ -217,7 +237,7 @@ withUndo (Activity state0 handle draw)
   = Activity state0' handle' draw'
   where
     state0' = WithUndo state0 []
-    handle' (KeyPress key) (WithUndo s stack)
+    handle' key (WithUndo s stack)
       | key == "U" = case stack of s':stack' -> WithUndo s' stack'
                                    []        -> WithUndo s []
     handle' e              (WithUndo s stack)
@@ -227,17 +247,18 @@ withUndo (Activity state0 handle draw)
     draw' (WithUndo s _) = draw s
 
 runActivity :: Activity s -> IO ()
-runActivity (Activity state0 handle draw)
-  = activityOf state0 handle draw
+runActivity (Activity state0 handle draw) = undefined
 
 pictureOfBoxes :: [Coord] -> Picture
 pictureOfBoxes cs = foldl (&) blank (map (\c -> atCoord c (drawTile Box)) cs)
 
 sokoban :: Activity State
 sokoban = Activity (initialState 0) handleEvent handleDraw
+-}
 
 main :: IO ()
-main = runActivity (resettable (withUndo (withStartScreen sokoban)))
+--main = runActivity (resettable (withUndo (withStartScreen sokoban)))
+main = putStrLn (renderPicture wall)
 
 mazes :: [Maze]
 mazes = [
