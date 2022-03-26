@@ -1,5 +1,6 @@
 {-# LANGUAGE OverloadedStrings #-}
 import CodeWorld
+import Data.List
 
 wall, ground, storage, box :: Picture
 playerRightFaced, playerLeftFaced, playerUpFaced, playerDownFaced :: Picture
@@ -7,85 +8,38 @@ playerWithFace :: Double -> Double -> Picture
 data Tile = Blank | Wall | Ground | Storage | Box deriving (Enum, Eq)
 data Direction = R | U | L | D deriving (Enum, Eq)
 drawTile :: Tile -> Picture
-data Coord = C Integer Integer deriving (Show)
-data State = S Coord Direction (List Coord) Integer deriving Eq
+data Coord = C Int Int deriving (Show)
+data State = S Coord Direction [Coord] Int deriving Eq
 drawTileAt :: (Coord -> Tile) -> Coord -> Picture
 noBoxMaze :: (Coord -> Tile) -> Coord -> Tile
-mazeWithBoxes :: (Coord -> Tile) -> List Coord -> Coord -> Tile
+mazeWithBoxes :: (Coord -> Tile) -> [Coord] -> Coord -> Tile
 pictureOfMaze :: (Coord -> Tile) -> Picture
 pictureOfPlayerFace :: Direction -> Picture
-draw21times :: (Integer -> Picture) -> Picture
-data Maze = Maze Coord (Coord -> Tile) 
-data List a = Empty | Entry a (List a) deriving (Show, Eq)
+draw21times :: (Int -> Picture) -> Picture
+data Maze = Maze Coord (Coord -> Tile)
 
-elemList :: Eq a => a -> List a -> Bool
-elemList ain Empty = False
-elemList ain (Entry a as) = ain == a || elemList ain as
-
-appendList :: List a -> List a -> List a
-appendList Empty Empty                  = Empty
-appendList a     Empty                  = a
-appendList Empty b                      = b
-appendList (Entry a as) (Entry b Empty) = Entry a (appendList as (Entry b Empty))
-appendList a (Entry b bs)               = appendList (appendList a (Entry b Empty)) bs
-
-listLength :: List a -> Integer
-listLength Empty = 0
-listLength (Entry a as) = 1 + listLength as
-
-mapList :: (a -> b) -> List a -> List b
-mapList _ Empty = Empty
-mapList f (Entry c cs) = Entry (f c) (mapList f cs)
-
-filterList :: (a -> Bool) -> List a -> List a
-filterList _ Empty = Empty
-filterList fn (Entry a as)
-  | fn a      = Entry a (filterList fn as)
-  | otherwise = filterList fn as
-
-nth :: List a -> Integer -> a
-nth Empty _ = error "list too short"
-nth (Entry a as) 1 = a
-nth (Entry a as) n = nth as (n - 1)
-
-isGraphClosed :: Eq a => a -> (a -> List a) -> (a -> Bool) -> Bool
+isGraphClosed :: Eq a => a -> (a -> [a]) -> (a -> Bool) -> Bool
 isGraphClosed initial adjacent isOk =
-  go Empty (Entry initial Empty)
+  go [] [initial]
   where
-    go _ Empty = True
-    go seen (Entry u us)
-      | elemList u seen = go seen us
+    go _ [] = True
+    go seen (u:us)
+      | u `elem` seen = go seen us
       | not (isOk u) = False
-      | otherwise = go (Entry u seen) (appendList (adjacent u) us)
+      | otherwise = go (u:seen) (adjacent u ++ us)
 
-allDirections :: List Direction
-allDirections = Entry R (Entry U (Entry L (Entry D Empty)))
+allDirections :: [Direction]
+allDirections = [R, U, L, D]
 
 isClosed :: Maze -> Bool
 isClosed (Maze initial mazeFn)
-  = elemList (mazeFn initial) (Entry Ground (Entry Storage Empty))
+  = mazeFn initial `elem` [Ground, Storage]
   && isGraphClosed initial adjacent isOk
   where
-    adjacent :: Coord -> List Coord
+    adjacent :: Coord -> [Coord]
     isOk :: Coord -> Bool
-    adjacent a = filterList (\node -> mazeFn node /= Wall) (mapList (\dir -> adjacentCoords dir a) allDirections)
+    adjacent a = filter (\node -> mazeFn node /= Wall) (map (`adjacentCoords` a) allDirections)
     isOk a = mazeFn a /= Blank
-
-pictureOfBools :: List Bool -> Picture
-pictureOfBools xs = translated (-fromIntegral k /2) (fromIntegral k) (go 0 xs)
-  where n = listLength xs
-        k = findK 0 -- k is the integer square of n
-        findK i | i * i >= n = i
-                | otherwise  = findK (i+1)
-        go _ Empty = blank
-        go i (Entry b bs) =
-          translated (fromIntegral (i `mod` k))
-                     (-fromIntegral (i `div` k))
-                     (pictureOfBool b)
-          & go (i+1) bs
-
-        pictureOfBool True =  colored green (solidCircle 0.4)
-        pictureOfBool False = colored red   (solidCircle 0.4)
 
 instance Eq Coord where
   C x1 y1 == C x2 y2 = x1 == x2 && y1 == y2
@@ -120,7 +74,7 @@ noBoxMaze maze c
 eqCoord (C x1 y1) (C x2 y2) = x1 == x2 && y1 == y2
 
 mazeWithBoxes maze boxes c
-  | elemList c boxes = Box
+  | c `elem` boxes = Box
   | otherwise        = noBoxMaze maze c
 
 drawTileAt maze (C x y) = translated (fromIntegral x) (fromIntegral y) (drawTile (noBoxMaze maze (C x y)))
@@ -132,27 +86,27 @@ draw21times something = go (-10)
 
 pictureOfMaze maze = draw21times (\x -> draw21times (\y -> drawTileAt maze (C x y)))
 
-initialPlayerPosition :: Integer -> Coord
+initialPlayerPosition :: Int -> Coord
 initialPlayerPosition n = initialPos
   where
-    Maze initialPos _ = nth mazes n
+    Maze initialPos _ = mazes !! n
 
 collect21times something = go (-10)
   where
-    go 11 = Empty
-    go n = appendList (something n) (go (n + 1))
+    go 11 = []
+    go n = something n ++ go (n + 1)
 
-initialBoxes :: Integer -> List Coord
+initialBoxes :: Int -> [Coord]
 initialBoxes n = collect21times (\x -> collect21times (\y -> case nthMaze n (C x y) of
-  Box -> Entry (C x y) Empty
-  _   -> Empty
+  Box -> [C x y]
+  _   -> []
   ))
 
-initialState :: Integer -> State
+initialState :: Int -> State
 initialState n = S (initialPlayerPosition n) R (initialBoxes n) n
 
 atCoord :: Coord -> Picture -> Picture
-atCoord (C x y) pic = translated (fromIntegral x) (fromIntegral y) pic
+atCoord (C x y) = translated (fromIntegral x) (fromIntegral y)
 
 adjacentCoords :: Direction -> Coord -> Coord
 adjacentCoords R (C x y) = C (x + 1) y
@@ -178,8 +132,8 @@ moveFromTo a b c
   | a == c    = b
   | otherwise = c
 
-moveBoxes :: Coord -> Coord -> List Coord -> List Coord
-moveBoxes sourceCoord destCoord boxes = mapList (moveFromTo sourceCoord destCoord) boxes
+moveBoxes :: Coord -> Coord -> [Coord] -> [Coord]
+moveBoxes sourceCoord destCoord = map (moveFromTo sourceCoord destCoord)
 
 restrictedState :: State -> State
 restrictedState (S c dir boxes level)
@@ -191,17 +145,13 @@ restrictedState (S c dir boxes level)
 isOnStorage :: (Coord -> Tile) -> Coord -> Bool
 isOnStorage maze c = maze c == Storage
 
-allList :: List Bool -> Bool
-allList Empty = True
-allList (Entry a as) = a && allList as
-
 isWon :: State -> Bool
-isWon (S c dir boxes level) = allList (mapList (isOnStorage (nthMaze level)) boxes)
+isWon (S c dir boxes level) = all (isOnStorage (nthMaze level)) boxes
 
-nthMaze :: Integer -> (Coord -> Tile)
+nthMaze :: Int -> (Coord -> Tile)
 nthMaze n = maze
   where
-    Maze _ maze = nth mazes n
+    Maze _ maze = mazes !! n
 
 handleEvent :: Event -> State -> State
 handleEvent (KeyPress key) (S c dir boxes level)
@@ -214,7 +164,7 @@ handleEvent (KeyPress key) (S c dir boxes level)
   | otherwise      = S c dir boxes level
     where
       won = isWon (S c dir boxes level)
-      isLastLevel = level == listLength mazes
+      isLastLevel = level == length mazes - 1
       nextLevel = level + 1
 handleEvent _ s = s
 
@@ -228,7 +178,7 @@ handleDraw :: State -> Picture
 handleDraw (S c dir boxes level) = (if isWon (S c dir boxes level) then (if isLastLevel then allWinScreen else winScreen) else blank)
   & atCoord c (pictureOfPlayerFace dir) & pictureOfBoxes boxes & pictureOfMaze (nthMaze level)
     where
-      isLastLevel = level == listLength mazes
+      isLastLevel = level == length mazes - 1
 
 startScreen :: Picture
 startScreen = scaled 3 3 (lettering "Sokoban!")
@@ -260,19 +210,19 @@ withStartScreen (Activity state0 handle draw)
     draw' StartScreen = startScreen
     draw' (Running s) = draw s
 
-data WithUndo a = WithUndo a (List a)
+data WithUndo a = WithUndo a [a]
 
 withUndo :: Eq s => Activity s -> Activity (WithUndo s)
 withUndo (Activity state0 handle draw)
   = Activity state0' handle' draw'
   where
-    state0' = WithUndo state0 Empty
+    state0' = WithUndo state0 []
     handle' (KeyPress key) (WithUndo s stack)
-      | key == "U" = case stack of Entry s' stack' -> WithUndo s' stack'
-                                   Empty           -> WithUndo s Empty
+      | key == "U" = case stack of s':stack' -> WithUndo s' stack'
+                                   []        -> WithUndo s []
     handle' e              (WithUndo s stack)
       | s' == s   = WithUndo s stack
-      | otherwise = WithUndo s' (Entry s stack)
+      | otherwise = WithUndo s' (s:stack)
         where s' = handle e s
     draw' (WithUndo s _) = draw s
 
@@ -280,63 +230,27 @@ runActivity :: Activity s -> IO ()
 runActivity (Activity state0 handle draw)
   = activityOf state0 handle draw
 
-someBoxCoords :: List Coord
-someBoxCoords = Entry (C 2 2) (Entry (C 3 3) (Entry (C (-1) 0) Empty))
-
-combine :: List Picture -> Picture
-combine Empty = blank
-combine (Entry p ps) = p & combine ps
-
-pictureOfBoxes :: List Coord -> Picture
-pictureOfBoxes cs = combine (mapList (\c -> atCoord c (drawTile Box)) cs)
-
-movingBoxes :: Activity (List Coord)
-movingBoxes = Activity someBoxCoords handle draw
-  where
-    draw = pictureOfBoxes
-    handle (KeyPress key) s
-      | key == "Right" = mapList (adjacentCoords R) s
-      | key == "Up" = mapList (adjacentCoords U) s
-      | key == "Left" = mapList (adjacentCoords L) s
-      | key == "Down" = mapList (adjacentCoords D) s
-    handle _ s = s
+pictureOfBoxes :: [Coord] -> Picture
+pictureOfBoxes cs = foldl (&) blank (map (\c -> atCoord c (drawTile Box)) cs)
 
 sokoban :: Activity State
-sokoban = Activity (initialState 1) handleEvent handleDraw
+sokoban = Activity (initialState 0) handleEvent handleDraw
 
 main :: IO ()
---main = runActivity movingBoxes
---main = drawingOf (pictureOfBoxes initialBoxes)
 main = runActivity (resettable (withUndo (withStartScreen sokoban)))
---main = startScreenActivityOf initialState handleEvent pictureOfMaze
---main = drawingOf (pictureOfBools (mapList isClosed extraMazes))
 
-intList1 :: List Integer
-intList2 :: List Integer
-intList1 = Entry 1 (Entry 2 (Entry 3 Empty))
-intList2 = Entry 4 (Entry 5 (Entry 6 Empty))
---main = print (appendList intList1 intList2)
+mazes :: [Maze]
+mazes = [
+  (Maze (C 1 1)       maze9),
+  (Maze (C 0 0)       maze8),
+  (Maze (C (-3) 3)    maze7),
+  (Maze (C (-2) 4)    maze6),
+  (Maze (C 0 1)       maze5),
+  (Maze (C 1 (-3))    maze4),
+  (Maze (C (-4) 3)    maze3),
+  (Maze (C 0 1)       maze1)]
 
-mazes :: List Maze
-mazes =
-  Entry (Maze (C 1 1)       maze9) $
-  Entry (Maze (C 0 0)       maze8) $
-  Entry (Maze (C (-3) 3)    maze7) $
-  Entry (Maze (C (-2) 4)    maze6) $
-  Entry (Maze (C 0 1)       maze5) $
-  Entry (Maze (C 1 (-3))    maze4) $
-  Entry (Maze (C (-4) 3)    maze3) $
-  Entry (Maze (C 0 1)       maze1) $
-  Empty
-  
-extraMazes :: List Maze
-extraMazes =
-  Entry (Maze (C 1 (-3))    maze4') $
-  Entry (Maze (C 1 (-3))    maze4'') $
-  Entry (Maze (C 1 1)       maze9') $
-  mazes
-
-maze1 :: Coord -> Tile 
+maze1 :: Coord -> Tile
 maze1 (C x y)
   | abs x > 4  || abs y > 4  = Blank
   | abs x == 4 || abs y == 4 = Wall
@@ -482,7 +396,7 @@ maze4 (C x y)
   | x <=  1 && y == -2 && x >= 0 = Box
   | otherwise                    = Ground
 
-maze5 :: Coord -> Tile 
+maze5 :: Coord -> Tile
 maze5 (C x y)
   | abs x >  4 || abs y >  4           = Blank
   | abs x == 4 || abs y == 4           = Wall
@@ -497,7 +411,7 @@ maze5 (C x y)
   | y == -1    && x > 1      && x < 4  = Storage
   | otherwise                          = Ground
 
-maze6 :: Coord -> Tile 
+maze6 :: Coord -> Tile
 maze6 (C x y)
   | abs x > 3  || abs y > 5                 = Blank
   | abs x == 3 || (abs y == 5 && abs x < 4) = Wall
@@ -516,7 +430,7 @@ maze7 (C x y)
   | x ==  3 && y == -3        = Storage
   | x == 2 && y == 2          = Box
   | otherwise                 = Ground
-  
+
 maze8 :: Coord -> Tile
 maze8 (C x y)
   | abs x > 10 || abs y > 10    = Blank
@@ -529,7 +443,7 @@ maze8 (C x y)
   | x > 0 && x < 9 && y == 0    = Storage
   | otherwise                   = Ground
 
-maze9 :: Coord -> Tile 
+maze9 :: Coord -> Tile
 maze9 (C x y)
   | abs x > 4  || abs y > 4                  = Blank
   | abs x == 4 || abs y == 4 || x == -3      = Wall
